@@ -26,6 +26,7 @@ namespace WifiFix.App
         readonly Label _packInfo = new Label();
         readonly Button _swBtn = new Button();
         readonly Button _w11Btn = new Button();
+        readonly Button _saveBtn = new Button();
         readonly Label _swInfo = new Label();
         ReleaseInfo? _latest;
         bool _autoUpdate;
@@ -61,14 +62,16 @@ namespace WifiFix.App
             _updateBtn.Text = "Update drivers"; _swBtn.Text = "Update software";
             foreach (var b2 in new[] { _updateBtn, _swBtn }) { b2.Font = new Font("Segoe UI", 11, FontStyle.Bold); b2.Dock = DockStyle.Fill; b2.Margin = new Padding(0, 0, 8, 0); Radix.Style(b2, Radix.Slate4, Radix.Slate12, Radix.Slate5); }
             _swBtn.Margin = new Padding(0);
-            _w11Btn.Text = "Force Windows 11 upgrade"; _w11Btn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _w11Btn.Dock = DockStyle.Fill; _w11Btn.Margin = new Padding(0, 8, 0, 0);
+            _w11Btn.Text = "Force Windows 11"; _w11Btn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _w11Btn.Dock = DockStyle.Fill; _w11Btn.Margin = new Padding(0, 8, 0, 0);
+            _saveBtn.Text = "Save USB WiFi driver to stick"; _saveBtn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _saveBtn.Dock = DockStyle.Fill; _saveBtn.Margin = new Padding(0, 8, 8, 0);
+            Radix.Style(_saveBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _saveBtn.Click += (s, e) => SaveUsbDriver();
             Radix.Style(_w11Btn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _w11Btn.Click += (s, e) => UpgradeToWindows11();
             _updateBtn.Click += (s, e) => UpdateNow(); _swBtn.Click += (s, e) => UpdateSoftware();
-            var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 112, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 8, 0, 0) };
+            var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 124, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 8, 0, 0) };
             bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             bottom.Controls.Add(_updateBtn, 0, 0); bottom.Controls.Add(_swBtn, 1, 0);
-            bottom.Controls.Add(_w11Btn, 0, 1); bottom.SetColumnSpan(_w11Btn, 2);
+            bottom.Controls.Add(_saveBtn, 0, 1); bottom.Controls.Add(_w11Btn, 1, 1);
 
             // Docking: the control added LAST sits outermost, so the two buttons are added after the info lines.
             Controls.Add(_log); Controls.Add(_packInfo); Controls.Add(_swInfo); Controls.Add(bottom);
@@ -232,7 +235,7 @@ namespace WifiFix.App
 
         static string PackRoot => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers");
 
-        void SetBusy(bool busy) { _go.Enabled = !busy; _updateBtn.Enabled = !busy; _swBtn.Enabled = !busy; _w11Btn.Enabled = !busy; }
+        void SetBusy(bool busy) { _go.Enabled = !busy; _updateBtn.Enabled = !busy; _swBtn.Enabled = !busy; _w11Btn.Enabled = !busy; _saveBtn.Enabled = !busy; }
 
         /// <summary>Button: refresh the offline pack now, with clear feedback in the banner.</summary>
         void UpdateNow()
@@ -273,7 +276,10 @@ namespace WifiFix.App
             var updater = new PackUpdater(new MsCatalogSource(packRoot), log);
             var r1 = updater.Run(packRoot, KnownChips.All.Concat(KnownChips.Extras));     // named chips
             var r2 = updater.Sweep(packRoot, SweepQueries.All);                          // everything else current, by vendor
-            var rep = new UpdateReport(r1.Downloaded + r2.Downloaded, r1.UpToDate + r2.UpToDate, 0, r1.Errors + r2.Errors);
+            var extra = 0;
+            try { extra = new ExtraDriverSync().Run(packRoot, new WebFetcher(), log); }   // drivers Microsoft's catalog lacks, kept on GitHub
+            catch (Exception e) { log.Warn("Extra drivers from GitHub: " + e.Message); }
+            var rep = new UpdateReport(r1.Downloaded + r2.Downloaded + extra, r1.UpToDate + r2.UpToDate, 0, r1.Errors + r2.Errors);
             log.Info("Pack update done: " + rep.Downloaded + " new, " + rep.UpToDate + " already up to date" +
                      (rep.Errors > 0 ? ", " + rep.Errors + " failed" : "") + ".");
             try { PackIndex.Build(packRoot).Save(Path.Combine(packRoot, "index.json")); } catch { }
@@ -308,6 +314,32 @@ namespace WifiFix.App
             var runner = new FixRunner(scanner, new WifiVerifier(), index,
                 new PnpUtil(new ProcessRunner()), online, packRoot, log, null, _includeAudio, _includeOther, scanner);
             return runner.Run();
+        }
+
+        /// <summary>Button: on a PC where the USB WiFi dongle works, copy its driver into the pack and make a zip to publish on GitHub.</summary>
+        void SaveUsbDriver()
+        {
+            SetBusy(true); Set("Saving the USB WiFi driver...", Color.Black);
+            Task.Run(() =>
+            {
+                try
+                {
+                    var packRoot = PackRoot;
+                    var log = new UiLog(AddLine, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+                    var r = new DriverHarvester(new WmiInstalledDriverSource(), new ProcessRunner(), log).Harvest(packRoot);
+                    try { PackIndex.Build(packRoot).Save(Path.Combine(packRoot, "index.json")); } catch { }
+                    BeginInvoke(new Action(() =>
+                    {
+                        _packInfo.Text = PackStatus.Read(packRoot).Describe();
+                        if (r.Saved > 0) Set("Saved " + r.Saved + " driver(s). Send drivers\\to-publish\\*.zip to Claude to publish for every stick", Radix.Green10);
+                        else if (r.Skipped > 0) Set("Already saved on this stick", Radix.Green10);
+                        else if (r.Failed > 0) Set("Could not save the driver - see log", Color.FromArgb(0xE5, 0x48, 0x4D));
+                        else Set("No USB WiFi dongle with its own driver found. Plug it in (working) and try again", Color.FromArgb(0xF7, 0x6B, 0x15));
+                    }));
+                }
+                catch (Exception e) { AddLine("Save driver error: " + e.Message); BeginInvoke(new Action(() => Set("Save driver failed - see log", Color.FromArgb(0xE5, 0x48, 0x4D)))); }
+                BeginInvoke(new Action(() => SetBusy(false)));
+            });
         }
 
         bool _dryRun;

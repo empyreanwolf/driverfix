@@ -48,7 +48,7 @@ namespace WifiFix.Core
             foreach (var usb in devices.Where(DeviceFilter.IsMissingUsbWifi).ToList())
             {
                 _log.Info("USB WiFi adapter has no driver: " + usb.Name + " " + (usb.HardwareIds.FirstOrDefault() ?? ""));
-                if (TryPack(usb) == InstallResult.Failed) _log.Warn("This USB WiFi adapter's driver is not in the pack. Click Update drivers while online (LAN cable or phone tether) to add it.");
+                if (TryPack(usb) == InstallResult.Failed) _log.Warn("This USB WiFi adapter's driver is not in the pack. Click Update drivers while online (LAN cable or phone tether). If it still is not found, plug the adapter into a PC where it works and click Save USB WiFi driver to stick.");
             }
             var audio = _includeAudio
                 ? devices.Where(d => !wifi.Contains(d) && DeviceFilter.IsMissingAudio(d, _index)).ToList()

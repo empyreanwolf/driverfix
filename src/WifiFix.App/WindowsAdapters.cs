@@ -51,6 +51,31 @@ namespace WifiFix.App
         }
     }
 
+    /// <summary>USB network devices whose driver is a third-party (oemNN.inf) package, read from Windows.</summary>
+    class WmiInstalledDriverSource : IInstalledDriverSource
+    {
+        public IReadOnlyList<InstalledDriver> UsbNetDrivers()
+        {
+            var list = new List<InstalledDriver>();
+            using var s = new ManagementObjectSearcher("SELECT DeviceName, InfName, HardWareID FROM Win32_PnPSignedDriver WHERE DeviceClass = 'NET'");
+            foreach (ManagementObject o in s.Get())
+            {
+                var hw = (o["HardWareID"] as string) ?? "";
+                var inf = (o["InfName"] as string) ?? "";
+                if (!hw.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) || inf.Length == 0) continue;
+                list.Add(new InstalledDriver((o["DeviceName"] as string) ?? "USB network adapter", inf, new[] { hw }));
+            }
+            return list;
+        }
+    }
+
+    class WebFetcher : ITextFetcher
+    {
+        static WebClient Client() { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; var wc = new WebClient(); wc.Headers[HttpRequestHeader.UserAgent] = "DriverFix/" + AppInfo.Version; return wc; }
+        public string GetText(string url) { using var wc = Client(); return wc.DownloadString(url); }
+        public void GetFile(string url, string path) { using var wc = Client(); wc.DownloadFile(url, path); }
+    }
+
     class WmiDeviceScanner : IDeviceScanner, IHardwareInventory
     {
         /// <summary>Everything WiFi/audio/touchpad/Bluetooth-related Windows lists, working or not.</summary>

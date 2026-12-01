@@ -14,6 +14,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.Management" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="Microsoft.CSharp" />
     <!-- Core sources are compiled in so the result is ONE exe (no extra dlls on the stick). -->
     <Compile Include="..\WifiFix.Core\*.cs" Exclude="..\WifiFix.Core\obj\**;..\WifiFix.Core\bin\**" />
