@@ -76,6 +76,27 @@ public class FixRunnerTests
         Assert.Empty(r.R.Args);
     }
 
+    const string Dongle = @"USB\VID_350B&PID_9101";
+    static DeviceInfo UsbDongle() => new("802.11n NIC", "", 28, new[] { Dongle }, new string[0]);
+
+    [Fact]
+    public void Usb_wifi_dongle_without_driver_gets_pack_driver_so_it_can_reach_the_internet()
+    {
+        var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.Idx.Add("ztop/zt9101d_drv.inf", new[] { Dongle }); r.V.Present = true;
+        r.Make().Run();
+        Assert.Single(r.R.Args);
+        Assert.Contains("ztop", r.R.Args[0]);
+        Assert.Equal(0, r.On.Calls);
+    }
+
+    [Fact]
+    public void Usb_wifi_dongle_with_no_pack_match_is_not_the_pcs_failure_and_never_goes_online_for_itself()
+    {
+        var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.V.Present = true; r.On.Internet = true;
+        Assert.Equal(RunOutcome.AlreadyWorking, r.Make().Run());
+        Assert.Equal(0, r.On.Calls);
+    }
+
     [Fact]
     public void Pack_match_installs_without_calling_online()
     {

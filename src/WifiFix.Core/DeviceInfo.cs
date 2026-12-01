@@ -29,6 +29,12 @@ namespace WifiFix.Core
             return netIds.Count > 0 && index.FindInf(netIds) != null;
         }
 
+        /// <summary>A plugged-in USB WiFi adapter whose driver is missing. Not the PC's own WiFi, but it is the technician's way online, so it gets its driver from the pack.</summary>
+        public static bool IsMissingUsbWifi(DeviceInfo d) =>
+            d.ProblemCode == 28 && HardwareReport.IsUsbOnly(d)
+            && d.Name.IndexOf("bluetooth", StringComparison.OrdinalIgnoreCase) < 0
+            && (WifiWords.Any(w => d.Name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0) || d.Name.IndexOf("NIC", StringComparison.OrdinalIgnoreCase) >= 0);
+
         static readonly string[] AudioWords = { "audio", "sound", "speaker" };
 
         public static bool LooksAudio(DeviceInfo d) =>

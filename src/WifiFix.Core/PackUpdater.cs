@@ -31,7 +31,7 @@ namespace WifiFix.Core
         {
             Q("intel", "Intel net Driver Update"), Q("intel", "Intel Wi-Fi"), Q("intel", "Intel Wireless-AC"),
             Q("realtek", "Realtek Semiconductor Net Driver Update"), Q("realtek", "Realtek PCIe Wireless LAN"),
-            Q("mediatek", "MediaTek Net Driver Update"), Q("mediatek", "MediaTek Wi-Fi"),
+            Q("ztop", "ZTOP"), Q("mediatek", "MediaTek Net Driver Update"), Q("mediatek", "MediaTek Wi-Fi"),
             Q("qualcomm", "Qualcomm Atheros Wireless"), Q("qualcomm", "Qualcomm FastConnect"),
             Q("broadcom", "Broadcom Wireless LAN"),
             Q("audio", "Realtek High Definition Audio"), Q("audio", "Realtek Audio"), Q("audio", "Intel Smart Sound"),

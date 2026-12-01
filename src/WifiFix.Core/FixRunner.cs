@@ -40,11 +40,17 @@ namespace WifiFix.Core
             }
             var devices = _scanner.Scan();
             var wifi = devices.Where(d => DeviceFilter.IsMissingWifi(d, _index)).ToList();
+            // A plugged-in USB WiFi adapter with no driver: install it from the pack so the PC can get online. It is never the PC's own failure.
+            foreach (var usb in devices.Where(DeviceFilter.IsMissingUsbWifi).ToList())
+            {
+                _log.Info("USB WiFi adapter has no driver: " + usb.Name + " " + (usb.HardwareIds.FirstOrDefault() ?? ""));
+                if (TryPack(usb) == InstallResult.Failed) _log.Warn("This USB WiFi adapter's driver is not in the pack. Click Update drivers while online (LAN cable or phone tether) to add it.");
+            }
             var audio = _includeAudio
                 ? devices.Where(d => !wifi.Contains(d) && DeviceFilter.IsMissingAudio(d, _index)).ToList()
                 : new System.Collections.Generic.List<DeviceInfo>();
             var other = _includeOther
-                ? devices.Where(d => !wifi.Contains(d) && !audio.Contains(d) && DeviceFilter.IsMissingOther(d, _index)).ToList()
+                ? devices.Where(d => !wifi.Contains(d) && !audio.Contains(d) && !DeviceFilter.IsMissingUsbWifi(d) && DeviceFilter.IsMissingOther(d, _index)).ToList()
                 : new System.Collections.Generic.List<DeviceInfo>();
             if (wifi.Count == 0 && audio.Count == 0 && other.Count == 0)
                 return _verifier.AnyWifiAdapterPresent() ? RunOutcome.AlreadyWorking : RunOutcome.NoWifiHardware;
@@ -82,7 +88,7 @@ namespace WifiFix.Core
 
         InstallResult TryOnline(DeviceInfo dev)
         {
-            if (!_online.HasInternet()) { _log.Warn("No internet; plug in the USB WiFi adapter and run again."); return InstallResult.Failed; }
+            if (!_online.HasInternet()) { _log.Warn("No internet. Connect a LAN cable, phone tether or a USB WiFi adapter that already has its driver, then run again."); return InstallResult.Failed; }
             var work = Path.Combine(Path.GetTempPath(), "wififix_" + Guid.NewGuid().ToString("N"));
             try
             {

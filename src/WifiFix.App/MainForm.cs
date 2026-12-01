@@ -369,7 +369,7 @@ namespace WifiFix.App
                 case RunOutcome.FixedRebootNeeded: Set("Driver installed - restart the PC", Color.FromArgb(0xF7, 0x6B, 0x15)); break;
                 case RunOutcome.AlreadyWorking: Set("WiFi already working - nothing to do", Radix.Green10); break;
                 case RunOutcome.NoWifiHardware: Set("No WiFi hardware found", Color.FromArgb(0xF7, 0x6B, 0x15)); break;
-                default: Set("Not fixed - plug in USB WiFi adapter and run again (see log)", Color.FromArgb(0xE5, 0x48, 0x4D)); break;
+                default: Set("Not fixed - get internet (LAN cable, tether or USB WiFi) and run again (see log)", Color.FromArgb(0xE5, 0x48, 0x4D)); break;
             }
         }
 

@@ -60,4 +60,12 @@ public class KnownChipsTests
         Assert.All(terms, t => Assert.False(string.IsNullOrWhiteSpace(t)));
         Assert.Equal(terms.Count, terms.Distinct().Count());
     }
+
+    [Fact]
+    public void Common_ztop_usb_wifi_dongle_9101_is_included()
+    {
+        Assert.Contains(KnownChips.All, c => c.Vendor == "ZTOP" && c.HardwareIds.Contains(@"USB\VID_350B&PID_9101"));
+        Assert.Contains(PackUpdater_Sweep_Terms(), q => q == "ZTOP");
+    }
+    static System.Collections.Generic.IEnumerable<string> PackUpdater_Sweep_Terms() => SweepQueries.All.Select(q => q.Query);
 }

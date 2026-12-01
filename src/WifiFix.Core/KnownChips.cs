@@ -68,6 +68,8 @@ namespace WifiFix.Core
             C("Realtek", "USB RTL8812AU", @"USB\VID_0BDA&PID_8812"),
             C("Realtek", "USB RTL8821CU", @"USB\VID_0BDA&PID_C811", @"USB\VID_0BDA&PID_C820"),
             C("Realtek", "USB RTL8822BU", @"USB\VID_0BDA&PID_B812"),
+            C("ZTOP", "USB ZT9101 802.11n", @"USB\VID_350B&PID_9101", @"USB\VID_350B&PID_9106", @"USB\VID_350B&PID_9107"),
+            C("ZTOP", "USB ZT9611 802.11ax", @"USB\VID_350B&PID_9611", @"USB\VID_350B&PID_9612"),
             C("MediaTek", "USB MT7601U", @"USB\VID_148F&PID_7601"),
             C("MediaTek", "USB MT7612U", @"USB\VID_0E8D&PID_7612"),
             C("MediaTek", "USB RT5370", @"USB\VID_148F&PID_5370"),
