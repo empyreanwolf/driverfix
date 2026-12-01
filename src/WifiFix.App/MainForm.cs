@@ -253,6 +253,14 @@ namespace WifiFix.App
             void Say(string t, Color c) { if (banner) Set(t, c); else { _packInfo.Text = t; _packInfo.ForeColor = c; } }
             var packRoot = PackRoot;
             var log = new UiLog(AddLine, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+            bool catalogReachable;
+            try { System.Net.Dns.GetHostEntry("www.catalog.update.microsoft.com"); catalogReachable = true; } catch { catalogReachable = false; }
+            if (!catalogReachable)
+            {
+                log.Warn(NetworkErrors.UnreachableMessage);
+                BeginInvoke(new Action(() => Say("No route to Microsoft - connect to the internet, then click Update drivers", Color.FromArgb(0xE5, 0x48, 0x4D))));
+                return;
+            }
             if (!new WuaOnlineProvider(log).HasInternet())
             {
                 log.Info("No internet: offline pack not updated.");

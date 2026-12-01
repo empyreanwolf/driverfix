@@ -19,6 +19,21 @@ namespace WifiFix.Core
         void Download(string updateId, string folder);
     }
 
+    public static class NetworkErrors
+    {
+        public const string UnreachableMessage = "Cannot reach the Microsoft Update Catalog (www.catalog.update.microsoft.com) from this PC. Connect to the internet (LAN cable, phone tether or WiFi) and click Update drivers again.";
+
+        /// <summary>True when the failure means "no route to Microsoft" (DNS, connection, timeout) rather than a problem with one driver.</summary>
+        public static bool IsUnreachable(Exception e)
+        {
+            for (var x = e; x != null; x = x.InnerException)
+                if (x is System.Net.WebException w && (w.Status == System.Net.WebExceptionStatus.NameResolutionFailure
+                    || w.Status == System.Net.WebExceptionStatus.ConnectFailure || w.Status == System.Net.WebExceptionStatus.Timeout
+                    || w.Status == System.Net.WebExceptionStatus.ProxyNameResolutionFailure)) return true;
+            return false;
+        }
+    }
+
     public record UpdateReport(int Downloaded, int UpToDate, int NotFound, int Errors);
 
     /// <summary>A vendor-wide catalog search used to sweep up every current driver family; Category is the pack folder.</summary>
@@ -60,8 +75,10 @@ namespace WifiFix.Core
 
             int downloaded = 0, upToDate = 0, notFound = 0, errors = 0;
             var report = new StringBuilder("PACK REPORT " + DateTime.Now + "\r\n");
+            var unreachable = false;
             foreach (var chip in chips)
             {
+                if (unreachable) break;
                 var result = "notfound"; var status = "no driver available from Microsoft (skipped)";
                 foreach (var id in chip.HardwareIds)
                 {
@@ -78,7 +95,12 @@ namespace WifiFix.Core
                         result = "downloaded"; status = "downloaded: " + best.Title + " via " + id;
                         break;
                     }
-                    catch (Exception e) { result = "error"; status = "ERROR " + e.Message; _log.Warn(chip.Name + ": " + e.Message); }
+                    catch (Exception e)
+                    {
+                        result = "error"; status = "ERROR " + e.Message;
+                        if (NetworkErrors.IsUnreachable(e)) { unreachable = true; _log.Warn(NetworkErrors.UnreachableMessage); break; }
+                        _log.Warn(chip.Name + ": " + e.Message);
+                    }
                 }
                 switch (result) { case "downloaded": downloaded++; break; case "uptodate": upToDate++; break; case "error": errors++; break; default: notFound++; break; }
                 var line = chip.Vendor + " " + chip.Name + " -> " + status;
@@ -106,8 +128,10 @@ namespace WifiFix.Core
             try { if (File.Exists(statePath)) foreach (var l in File.ReadAllLines(statePath)) if (l.Trim().Length > 0) state.Add(l.Trim()); } catch { }
             int downloaded = 0, upToDate = 0, errors = 0;
             var report = new StringBuilder("SWEEP " + DateTime.Now + "\r\n");
+            var unreachable = false;
             foreach (var q in queries)
             {
+                if (unreachable) break;
                 try
                 {
                     var best = _cat.Search(q.Query)
@@ -132,7 +156,12 @@ namespace WifiFix.Core
                         catch (Exception e) { errors++; _log.Warn(row.Title + ": " + e.Message); report.Append("ERROR " + row.Title + ": " + e.Message + "\r\n"); }
                     }
                 }
-                catch (Exception e) { errors++; _log.Warn(q.Query + ": " + e.Message); }
+                catch (Exception e)
+                {
+                    errors++;
+                    if (NetworkErrors.IsUnreachable(e)) { unreachable = true; _log.Warn(NetworkErrors.UnreachableMessage); }
+                    else _log.Warn(q.Query + ": " + e.Message);
+                }
             }
             try { File.AppendAllText(Path.Combine(driversRoot, "PACK-REPORT.txt"), report.ToString()); } catch { }
             return new UpdateReport(downloaded, upToDate, 0, errors);
