@@ -29,10 +29,14 @@ namespace WifiFix.Core
 
         readonly bool _includeAudio, _includeOther;
         readonly IHardwareInventory? _inventory;
+        /// <summary>Lets Windows finish detecting hardware after the rescan.</summary>
+        public int _rescanWaitMs = 3000;
 
         public RunOutcome Run()
         {
             if (_machine != null) _log.Info("PC: " + _machine.Describe());
+            _pnp.RescanHardware();
+            if (_rescanWaitMs > 0) System.Threading.Thread.Sleep(_rescanWaitMs);
             if (_inventory != null)
             {
                 try { foreach (var l in HardwareReport.Build(_inventory.ScanAll())) _log.Info(l); }

@@ -35,8 +35,13 @@ class Online : IOnlineProvider
 class Runner : IProcessRunner
 {
     public List<string> Args = new();
+    public int Scans;
     public Func<string, int> Exit = _ => 0;
-    public ProcessResult Run(string exe, string args) { Args.Add(args); return new ProcessResult(Exit(args), ""); }
+    public ProcessResult Run(string exe, string args)
+    {
+        if (args.Contains("/scan-devices")) { Scans++; return new ProcessResult(0, ""); }   // hardware rescan, not a driver install
+        Args.Add(args); return new ProcessResult(Exit(args), "");
+    }
 }
 
 class NullLog : ILog { public List<string> Warns = new(); public void Info(string m) { } public void Warn(string m) => Warns.Add(m); }
@@ -57,7 +62,7 @@ public class FixRunnerTests
             Root = Path.Combine(Path.GetTempPath(), "wfr_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);
         }
-        public FixRunner Make() => new(Sc, V, Idx, new PnpUtil(R), On, Root, Log);
+        public FixRunner Make() => new(Sc, V, Idx, new PnpUtil(R), On, Root, Log) { _rescanWaitMs = 0 };
     }
 
     [Fact]
@@ -95,6 +100,21 @@ public class FixRunnerTests
         var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.V.Present = true; r.On.Internet = true;
         Assert.Equal(RunOutcome.AlreadyWorking, r.Make().Run());
         Assert.Equal(0, r.On.Calls);
+    }
+
+    class OrderScanner : IDeviceScanner
+    {
+        public Runner R = new(); public int ScansSeenAtScan = -1;
+        public IReadOnlyList<DeviceInfo> Scan() { ScansSeenAtScan = R.Scans; return new List<DeviceInfo>(); }
+    }
+
+    [Fact]
+    public void Asks_windows_to_rescan_hardware_before_reading_the_device_list()
+    {
+        // A device whose driver was uninstalled vanishes from the list until Windows rescans.
+        var r = new Rig(); var sc = new OrderScanner { R = r.R };
+        new FixRunner(sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log) { _rescanWaitMs = 0 }.Run();
+        Assert.Equal(1, sc.ScansSeenAtScan);
     }
 
     [Fact]
@@ -143,7 +163,7 @@ public class FixRunnerTests
     public void Audio_only_run_is_Fixed_even_with_no_wifi_adapter()
     {
         var r = new Rig(); r.Sc.Devices.Add(Audio()); r.Idx.Add("audio/a.inf", new[] { AudioId });
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true);
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.Fixed, run.Run());
         Assert.Single(r.R.Args);
     }
@@ -152,7 +172,7 @@ public class FixRunnerTests
     public void Audio_uses_online_fallback_and_saves_back()
     {
         var r = new Rig(); r.Sc.Devices.Add(Audio()); r.On.Internet = true; r.On.InfText = InfFor(AudioId);
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true);
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.Fixed, run.Run());
         Assert.Equal(1, r.On.Calls);
         Assert.NotNull(r.Idx.FindInf(new[] { AudioId }));
@@ -164,7 +184,7 @@ public class FixRunnerTests
         var r = new Rig(); r.V.Up = true;
         r.Sc.Devices.AddRange(new[] { Wifi(), Audio() });
         r.Idx.Add("intel/a.inf", new[] { Id }); r.Idx.Add("audio/a.inf", new[] { AudioId });
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true);
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.Fixed, run.Run());
         Assert.Equal(2, r.R.Args.Count);
     }
@@ -176,7 +196,7 @@ public class FixRunnerTests
         r.Sc.Devices.AddRange(new[] { Wifi(), Audio() });
         r.Idx.Add("intel/a.inf", new[] { Id }); r.Idx.Add("audio/a.inf", new[] { AudioId });
         r.R.Exit = a => a.Contains("audio") ? 1 : 0;
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true);
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.NotFixed, run.Run());
     }
 
@@ -196,7 +216,7 @@ public class FixRunnerTests
     public void Logs_the_pc_model_when_given()
     {
         var r = new Rig(); var log = new RecLog();
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, log, new MachineInfo("Dell Inc.", "Latitude 5420", "S1"));
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, log, new MachineInfo("Dell Inc.", "Latitude 5420", "S1")) { _rescanWaitMs = 0 };
         run.Run();
         Assert.Contains(log.Lines, l => l.Contains("Dell Inc. Latitude 5420"));
     }
@@ -255,7 +275,7 @@ public class FixRunnerTests
     public void Touchpad_installed_from_pack_when_other_included()
     {
         var r = new Rig(); r.Sc.Devices.Add(Pad()); r.Idx.Add("pad/a.inf", new[] { PadId });
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeOther: true);
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeOther: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.Fixed, run.Run());
         Assert.Single(r.R.Args);
     }
@@ -264,11 +284,11 @@ public class FixRunnerTests
     public void Touchpad_uses_online_and_failure_is_NotFixed()
     {
         var r = new Rig(); r.Sc.Devices.Add(Pad()); r.On.Internet = true; r.On.InfText = InfFor(PadId);
-        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeOther: true);
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeOther: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.Fixed, run.Run());
         Assert.Equal(1, r.On.Calls);
         var r2 = new Rig(); r2.Sc.Devices.Add(Pad()); // no pack, no internet
-        var run2 = new FixRunner(r2.Sc, r2.V, r2.Idx, new PnpUtil(r2.R), r2.On, r2.Root, r2.Log, null, includeOther: true);
+        var run2 = new FixRunner(r2.Sc, r2.V, r2.Idx, new PnpUtil(r2.R), r2.On, r2.Root, r2.Log, null, includeOther: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.NotFixed, run2.Run());
     }
 }

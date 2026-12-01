@@ -7,6 +7,9 @@ namespace WifiFix.Core
         readonly IProcessRunner _runner;
         public PnpUtil(IProcessRunner runner) { _runner = runner; }
 
+        /// <summary>Ask Windows to rescan for hardware, so a device whose driver was just uninstalled shows up again.</summary>
+        public void RescanHardware() { try { _runner.Run("pnputil", "/scan-devices"); } catch { } }
+
         public InstallResult Install(string infFullPath)
         {
             var r = _runner.Run("pnputil", "/add-driver \"" + infFullPath + "\" /install");
