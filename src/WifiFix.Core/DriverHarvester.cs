@@ -35,6 +35,7 @@ namespace WifiFix.Core
                 var tmp = Path.Combine(Path.GetTempPath(), "dfx_" + Guid.NewGuid().ToString("N"));
                 try
                 {
+                    Directory.CreateDirectory(tmp);   // pnputil refuses a target folder that does not exist yet
                     var r = _run.Run("pnputil", "/export-driver " + d.InfName + " \"" + tmp + "\"");
                     if (r.ExitCode != 0 || !Directory.Exists(tmp) || Directory.GetFiles(tmp, "*.inf").Length == 0)
                     { failed++; _log.Warn("Could not export " + d.DeviceName + " (" + d.InfName + "): " + r.Output.Trim()); continue; }

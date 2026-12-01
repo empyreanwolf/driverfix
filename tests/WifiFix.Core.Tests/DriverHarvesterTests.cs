@@ -22,8 +22,10 @@ public class DriverHarvesterTests
         public ProcessResult Run(string exe, string args)
         {
             Calls.Add(exe + " " + args);
-            if (Exit != 0) return new ProcessResult(Exit, "failed");
             var q1 = args.IndexOf('"'); var dir = args.Substring(q1 + 1, args.LastIndexOf('"') - q1 - 1);
+            // Like the real pnputil: the target folder must already exist.
+            if (!Directory.Exists(dir)) return new ProcessResult(1, "Missing or invalid target directory.");
+            if (Exit != 0) return new ProcessResult(Exit, "failed");
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "zt9101d_drv.inf"), "x");
             File.WriteAllText(Path.Combine(dir, "zt9101d_drv.sys"), "y");
