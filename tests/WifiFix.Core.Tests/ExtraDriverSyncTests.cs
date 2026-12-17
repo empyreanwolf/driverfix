@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -76,5 +76,16 @@ public class ExtraDriverSyncTests
         var f = new Fetcher { Index = "..\\x.zip\r\nhttp://evil/x.zip\r\n" };
         Assert.Equal(0, new ExtraDriverSync().Run(Root(), f, new Log()));
         Assert.Empty(f.Got);
+    }
+
+    [Fact]
+    public void Installer_zip_with_setup_exe_goes_to_audio_folder()
+    {
+        var root = Root(); var f = new Fetcher { Index = "Audio_Realtek_6.0.9652.1_W11x64.zip" };
+        f.Files["Audio_Realtek_6.0.9652.1_W11x64.zip"] = Zip(("setup.exe", "x"), ("data1.cab", "y"));
+        var s = new ExtraDriverSync();
+        Assert.Equal(1, s.Run(root, f, new Log()));
+        Assert.True(File.Exists(Path.Combine(root, "win10", "audio", "Audio_Realtek_6.0.9652.1_W11x64", "setup.exe")));
+        Assert.Equal(0, s.Run(root, f, new Log()));
     }
 }

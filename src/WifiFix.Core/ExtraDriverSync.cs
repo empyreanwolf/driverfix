@@ -29,12 +29,16 @@ namespace WifiFix.Core
                 if (!SafeZip.IsMatch(line)) { log.Warn("Ignored extra-driver entry: " + line); continue; }
                 var name = Path.GetFileNameWithoutExtension(line);
                 var dest = Path.Combine(packRoot, "win10", "extra", name);
+                var audioDest = Path.Combine(packRoot, "win10", "audio", name);
                 if (Directory.Exists(dest) && Directory.GetFiles(dest, "*.inf", SearchOption.AllDirectories).Length > 0) continue;
+                if (Directory.Exists(audioDest) && Directory.GetFiles(audioDest, "setup.exe", SearchOption.AllDirectories).Length > 0) continue;
                 var tmp = Path.Combine(Path.GetTempPath(), "dfx_" + Guid.NewGuid().ToString("N") + ".zip");
                 try
                 {
                     fetch.GetFile(BaseUrl + line, tmp);
-                    if (!Extract(tmp, dest)) { log.Warn("Extra driver " + line + " has no INF; skipped."); continue; }
+                    var got = Extract(tmp, dest, audioDest);
+                    if (got == null) { log.Warn("Extra driver " + line + " has no INF or setup.exe; skipped."); continue; }
+                    dest = got;
                     added++; log.Info("Downloaded extra driver: " + name);
                 }
                 catch (OperationCanceledException) { throw; }
@@ -44,7 +48,8 @@ namespace WifiFix.Core
             return added;
         }
 
-        static bool Extract(string zip, string dest)
+        /// <summary>Extracts to dest when the zip has an INF, or to installerDest when it only has a setup.exe (vendor installer). Returns the folder used, or null.</summary>
+        static string? Extract(string zip, string dest, string installerDest)
         {
             var full = Path.GetFullPath(dest).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
             using (var z = ZipFile.OpenRead(zip))
@@ -52,9 +57,13 @@ namespace WifiFix.Core
                 foreach (var e in z.Entries)
                 {
                     var target = Path.GetFullPath(Path.Combine(dest, e.FullName));
-                    if (!target.StartsWith(full, StringComparison.OrdinalIgnoreCase)) return false;   // zip-slip
+                    if (!target.StartsWith(full, StringComparison.OrdinalIgnoreCase)) return null;   // zip-slip
                 }
-                if (!z.Entries.Any(e => e.FullName.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))) return false;
+                if (!z.Entries.Any(e => e.FullName.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (!z.Entries.Any(e => e.Name.Equals("setup.exe", StringComparison.OrdinalIgnoreCase))) return null;
+                    dest = installerDest;
+                }
                 foreach (var e in z.Entries)
                 {
                     if (e.Name.Length == 0) continue;
@@ -63,7 +72,7 @@ namespace WifiFix.Core
                     e.ExtractToFile(target, true);
                 }
             }
-            return true;
+            return dest;
         }
     }
 }

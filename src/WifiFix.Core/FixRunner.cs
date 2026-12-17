@@ -79,6 +79,7 @@ namespace WifiFix.Core
                     tried.Add(Key(dev));
                     _log.Info((wifi.Contains(dev) ? "Missing WiFi driver: " : audio.Contains(dev) ? "Missing audio driver: " : "Missing driver (other device): ") + dev.Name + " " + (dev.HardwareIds.FirstOrDefault() ?? ""));
                     var r = TryPack(dev);
+                    if (r == InstallResult.Failed && audio.Contains(dev)) r = TryAudioInstaller();
                     if (r == InstallResult.Failed) r = TryOnline(dev);
                     if (r == InstallResult.Failed) failed = true;
                     else { installedAny = true; installed.Add(dev); }
@@ -102,6 +103,12 @@ namespace WifiFix.Core
             {
                 _pnp.RescanHardware();
                 var still = _scanner.Scan().Where(d => DeviceFilter.IsMissingAudio(d, _index) && installed.Any(i => Key(i) == Key(d))).ToList();
+                if (still.Count > 0 && TryAudioInstaller() != InstallResult.Failed)
+                {
+                    _pnp.RescanHardware();
+                    if (_rescanWaitMs > 0) System.Threading.Thread.Sleep(_rescanWaitMs);
+                    still = _scanner.Scan().Where(d => DeviceFilter.IsMissingAudio(d, _index) && installed.Any(i => Key(i) == Key(d))).ToList();
+                }
                 foreach (var d in still) { _log.Warn("Audio still has no working driver after install: " + d.Name + " " + (d.HardwareIds.FirstOrDefault() ?? "")); failed = true; }
             }
 
@@ -112,6 +119,24 @@ namespace WifiFix.Core
         }
 
         static string Key(DeviceInfo d) => (d.HardwareIds.FirstOrDefault() ?? "") + "|" + d.Name;
+
+        InstallResult? _audioInstallerResult;
+
+        /// <summary>Realtek (and similar) audio comes as an InstallShield package with no plain INF. Run its setup.exe silently once.</summary>
+        InstallResult TryAudioInstaller()
+        {
+            if (_audioInstallerResult.HasValue) return _audioInstallerResult.Value;
+            var dir = Path.Combine(_packRoot, "win10", "audio");
+            string? setup = null;
+            try { if (Directory.Exists(dir)) setup = Directory.GetFiles(dir, "setup.exe", SearchOption.AllDirectories).OrderBy(f => f.Length).FirstOrDefault(); } catch { }
+            if (setup == null) return InstallResult.Failed;   // not remembered: the package may be downloaded later in this run
+            _log.Info("Running audio installer (silent): " + setup.Substring(_packRoot.Length).TrimStart('\\', '/'));
+            RunCancel.Check();
+            var r = _pnp.RunInstaller(setup, "/s");
+            if (r == InstallResult.Failed) _log.Warn("Audio installer failed: " + setup);
+            _audioInstallerResult = r;
+            return r;
+        }
 
         InstallResult TryPack(DeviceInfo dev)
         {

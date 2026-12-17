@@ -354,4 +354,16 @@ public class FixRunnerTests
         Assert.Equal(2, r.R.Args.Count);
         Assert.Contains(r.R.Args, a => a.Contains("codec"));
     }
+
+    [Fact]
+    public void Audio_with_no_inf_in_pack_runs_the_vendor_setup_silently_once()
+    {
+        var r = new Rig(); r.Sc.Devices.Add(Audio());
+        var pkg = Path.Combine(r.Root, "win10", "audio", "Audio_Realtek_6.0.9652.1_W11x64"); Directory.CreateDirectory(pkg);
+        File.WriteAllText(Path.Combine(pkg, "setup.exe"), "x");
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
+        Assert.Equal(RunOutcome.Fixed, run.Run());
+        Assert.Single(r.R.Args);
+        Assert.Equal("/s", r.R.Args[0]);
+    }
 }
