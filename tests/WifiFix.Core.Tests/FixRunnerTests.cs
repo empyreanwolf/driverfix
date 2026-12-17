@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,7 +8,14 @@ using Xunit;
 class Scanner : IDeviceScanner
 {
     public List<DeviceInfo> Devices = new();
-    public IReadOnlyList<DeviceInfo> Scan() => Devices;
+    public List<DeviceInfo>? AfterInstall;            // what a later scan shows (default: same devices, drivers now working)
+    public bool StillMissing;                          // true = installs do not help, later scans still show code 28
+    int _n;
+    public IReadOnlyList<DeviceInfo> Scan()
+    {
+        if (_n++ == 0 || StillMissing) return Devices;
+        return AfterInstall ?? Devices.Select(d => d with { ProblemCode = 0 }).ToList();
+    }
 }
 
 class Verifier : IWifiVerifier
@@ -323,5 +330,28 @@ public class FixRunnerTests
             Assert.Empty(r.R.Args);
         }
         finally { RunCancel.Reset(); }
+    }
+
+    [Fact]
+    public void Audio_is_not_reported_fixed_when_it_still_has_no_driver()
+    {
+        var r = new Rig(); r.Sc.StillMissing = true; r.Sc.Devices.Add(Audio()); r.Idx.Add("audio/a.inf", new[] { AudioId });
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
+        Assert.Equal(RunOutcome.NotFixed, run.Run());
+        Assert.Contains(r.Log.Warns, l => l.Contains("Audio still has no working driver"));
+    }
+
+    [Fact]
+    public void Child_audio_device_that_appears_after_the_bus_driver_is_installed_too()
+    {
+        const string ChildId = @"INTELAUDIO\FUNC_01&VEN_10EC&DEV_0256";
+        var r = new Rig();
+        r.Sc.Devices.Add(new DeviceInfo("Multimedia Audio Controller", "", 28, new[] { AudioId }, new string[0]));
+        r.Sc.AfterInstall = new List<DeviceInfo> { new("High Definition Audio Device", "", 28, new[] { ChildId }, new string[0]) };
+        r.Idx.Add("audio/bus.inf", new[] { AudioId }); r.Idx.Add("audio/codec.inf", new[] { ChildId });
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, includeAudio: true) { _rescanWaitMs = 0 };
+        run.Run();
+        Assert.Equal(2, r.R.Args.Count);
+        Assert.Contains(r.R.Args, a => a.Contains("codec"));
     }
 }

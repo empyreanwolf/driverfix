@@ -67,14 +67,42 @@ namespace WifiFix.Core
 
             var failed = false;
             var reboot = false;
-            foreach (var dev in wifi.Concat(audio).Concat(other))
+            var tried = new System.Collections.Generic.HashSet<string>();
+            var installed = new System.Collections.Generic.List<DeviceInfo>();
+            var queue = wifi.Concat(audio).Concat(other).ToList();
+            for (var pass = 1; pass <= 3 && queue.Count > 0; pass++)
             {
+                var installedAny = false;
+                foreach (var dev in queue)
+                {
+                    RunCancel.Check();
+                    tried.Add(Key(dev));
+                    _log.Info((wifi.Contains(dev) ? "Missing WiFi driver: " : audio.Contains(dev) ? "Missing audio driver: " : "Missing driver (other device): ") + dev.Name + " " + (dev.HardwareIds.FirstOrDefault() ?? ""));
+                    var r = TryPack(dev);
+                    if (r == InstallResult.Failed) r = TryOnline(dev);
+                    if (r == InstallResult.Failed) failed = true;
+                    else { installedAny = true; installed.Add(dev); }
+                    if (r == InstallResult.OkRebootNeeded) reboot = true;
+                }
+                if (!installedAny || pass == 3) break;
+                // A bus/chipset driver (e.g. Intel audio bus) creates new child devices that need their own drivers.
+                _log.Info("Checking for new devices that appeared after the install...");
+                _pnp.RescanHardware();
+                if (_rescanWaitMs > 0) System.Threading.Thread.Sleep(_rescanWaitMs);
                 RunCancel.Check();
-                _log.Info((wifi.Contains(dev) ? "Missing WiFi driver: " : audio.Contains(dev) ? "Missing audio driver: " : "Missing driver (other device): ") + dev.Name + " " + (dev.HardwareIds.FirstOrDefault() ?? ""));
-                var r = TryPack(dev);
-                if (r == InstallResult.Failed) r = TryOnline(dev);
-                if (r == InstallResult.Failed) failed = true;
-                if (r == InstallResult.OkRebootNeeded) reboot = true;
+                var again = _scanner.Scan();
+                var newAudio = _includeAudio ? again.Where(d => !tried.Contains(Key(d)) && DeviceFilter.IsMissingAudio(d, _index)).ToList() : new System.Collections.Generic.List<DeviceInfo>();
+                var newOther = _includeOther ? again.Where(d => !tried.Contains(Key(d)) && !newAudio.Contains(d) && DeviceFilter.IsMissingOther(d, _index) && !DeviceFilter.IsMissingUsbWifi(d)) .ToList() : new System.Collections.Generic.List<DeviceInfo>();
+                audio.AddRange(newAudio); other.AddRange(newOther);
+                queue = newAudio.Concat(newOther).ToList();
+            }
+
+            // Do not say "done" unless the device really has a driver now.
+            if (!failed && audio.Count > 0)
+            {
+                _pnp.RescanHardware();
+                var still = _scanner.Scan().Where(d => DeviceFilter.IsMissingAudio(d, _index) && installed.Any(i => Key(i) == Key(d))).ToList();
+                foreach (var d in still) { _log.Warn("Audio still has no working driver after install: " + d.Name + " " + (d.HardwareIds.FirstOrDefault() ?? "")); failed = true; }
             }
 
             if (failed) return RunOutcome.NotFixed;
@@ -82,6 +110,8 @@ namespace WifiFix.Core
             if (wifi.Count > 0 && !_verifier.WifiAdapterUp()) return RunOutcome.NotFixed;
             return RunOutcome.Fixed;
         }
+
+        static string Key(DeviceInfo d) => (d.HardwareIds.FirstOrDefault() ?? "") + "|" + d.Name;
 
         InstallResult TryPack(DeviceInfo dev)
         {
