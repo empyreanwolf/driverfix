@@ -28,6 +28,7 @@ namespace WifiFix.App
         readonly Button _w11Btn = new Button();
         readonly Button _saveBtn = new Button();
         readonly Button _copyBtn = new Button();
+        readonly Button _sendBtn = new Button();
         readonly Label _swInfo = new Label();
         ReleaseInfo? _latest;
         bool _autoUpdate;
@@ -70,14 +71,16 @@ namespace WifiFix.App
             Radix.Style(_saveBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _saveBtn.Click += (s, e) => SaveUsbDriver();
             Radix.Style(_w11Btn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _w11Btn.Click += (s, e) => UpgradeToWindows11();
             _updateBtn.Click += (s, e) => UpdateNow(); _swBtn.Click += (s, e) => UpdateSoftware();
-            _copyBtn.Text = "Copy log (paste it into the chat if something fails)"; _copyBtn.Font = new Font("Segoe UI", 10, FontStyle.Regular); _copyBtn.Dock = DockStyle.Fill; _copyBtn.Margin = new Padding(0, 8, 0, 0);
+            _copyBtn.Text = "Copy log"; _copyBtn.Font = new Font("Segoe UI", 10, FontStyle.Regular); _copyBtn.Dock = DockStyle.Fill; _copyBtn.Margin = new Padding(0, 8, 8, 0);
             Radix.Style(_copyBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _copyBtn.Click += (s, e) => CopyLog();
+            _sendBtn.Text = "Send log to GitHub"; _sendBtn.Font = new Font("Segoe UI", 10, FontStyle.Regular); _sendBtn.Dock = DockStyle.Fill; _sendBtn.Margin = new Padding(0, 8, 0, 0);
+            Radix.Style(_sendBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _sendBtn.Click += (s, e) => SendLog();
             var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 168, ColumnCount = 2, RowCount = 3, Padding = new Padding(0, 8, 0, 0) };
             bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 56)); bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 56)); bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             bottom.Controls.Add(_updateBtn, 0, 0); bottom.Controls.Add(_swBtn, 1, 0);
             bottom.Controls.Add(_saveBtn, 0, 1); bottom.Controls.Add(_w11Btn, 1, 1);
-            bottom.Controls.Add(_copyBtn, 0, 2); bottom.SetColumnSpan(_copyBtn, 2);
+            bottom.Controls.Add(_copyBtn, 0, 2); bottom.Controls.Add(_sendBtn, 1, 2);
 
             // Docking: the control added LAST sits outermost, so the two buttons are added after the info lines.
             Controls.Add(_log); Controls.Add(_packInfo); Controls.Add(_swInfo); Controls.Add(bottom);
@@ -339,10 +342,30 @@ namespace WifiFix.App
         /// <summary>Button: copy the whole log to the clipboard so it can be pasted into the chat. The serial number is never in it.</summary>
         void CopyLog()
         {
-            var text = _log.Text.Trim();
+            var text = LogRedactor.Redact(_log.Text.Trim());
             if (text.Length == 0) { Set("Nothing to copy yet - run Detect PC first", Color.FromArgb(0xF7, 0x6B, 0x15)); return; }
             try { Clipboard.SetText(text); Set("Log copied - paste it into the chat", Radix.Green10); }
             catch (Exception e) { Set("Could not copy the log: " + e.Message, Color.FromArgb(0xE5, 0x48, 0x4D)); }
+        }
+
+        /// <summary>Button: open a new GitHub issue with the redacted log filled in. The user's own browser login posts it; the app holds no token.</summary>
+        void SendLog()
+        {
+            var text = LogRedactor.Redact(_log.Text.Trim());
+            if (text.Length == 0) { Set("Nothing to send yet - run Detect PC first", Color.FromArgb(0xF7, 0x6B, 0x15)); return; }
+            var title = "Log from DriverFix v" + AppInfo.Version + " - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            const int MaxInUrl = 5000;
+            var body = text.Length <= MaxInUrl
+                ? "```\r\n" + text + "\r\n```"
+                : "The log was too long for the link. It has been copied to the clipboard: paste it here (Ctrl+V) inside a code block.";
+            try
+            {
+                if (text.Length > MaxInUrl) Clipboard.SetText(text);
+                var url = "https://github.com/" + AppInfo.Repo + "/issues/new?title=" + Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(body);
+                System.Diagnostics.Process.Start(url);
+                Set(text.Length <= MaxInUrl ? "GitHub page opened - press Submit new issue" : "GitHub page opened - paste the log (Ctrl+V) and submit", Radix.Green10);
+            }
+            catch (Exception e) { Set("Could not open GitHub: " + e.Message, Color.FromArgb(0xE5, 0x48, 0x4D)); }
         }
 
         /// <summary>Button: on a PC where the USB WiFi dongle works, copy its driver into the pack and make a zip to publish on GitHub.</summary>
