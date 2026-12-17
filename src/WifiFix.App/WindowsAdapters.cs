@@ -76,6 +76,23 @@ namespace WifiFix.App
         }
     }
 
+    /// <summary>Posts the redacted log to the relay on Vercel; the relay opens the GitHub issue. Returns the issue link.</summary>
+    static class LogRelayClient
+    {
+        public const string Url = "https://driverfix.vercel.app/api/log";
+        public static string Send(string log)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            using var wc = new WebClient();
+            wc.Headers[HttpRequestHeader.ContentType] = "application/json; charset=utf-8";
+            wc.Headers[HttpRequestHeader.UserAgent] = "DriverFix/" + AppInfo.Version;
+            var reply = wc.UploadString(Url, "POST", RelayJson.Body(AppInfo.Version, log));
+            var m = System.Text.RegularExpressions.Regex.Match(reply, "\"url\"\\s*:\\s*\"([^\"]+)\"");
+            if (!m.Success) throw new Exception("no link returned");
+            return m.Groups[1].Value;
+        }
+    }
+
     class WebFetcher : ITextFetcher
     {
         static WebClient Client() { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; var wc = new WebClient(); wc.Headers[HttpRequestHeader.UserAgent] = "DriverFix/" + AppInfo.Version; return wc; }

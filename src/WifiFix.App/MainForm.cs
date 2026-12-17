@@ -353,6 +353,24 @@ namespace WifiFix.App
         {
             var text = LogRedactor.Redact(_log.Text.Trim());
             if (text.Length == 0) { Set("Nothing to send yet - run Detect PC first", Color.FromArgb(0xF7, 0x6B, 0x15)); return; }
+            Set("Sending log...", Color.Black);
+            Task.Run(() =>
+            {
+                try
+                {
+                    var link = LogRelayClient.Send(text);
+                    BeginInvoke(new Action(() => Set("Log sent to GitHub: " + link, Radix.Green10)));
+                }
+                catch (Exception e)
+                {
+                    // Relay unreachable: fall back to the browser page.
+                    BeginInvoke(new Action(() => { Set("Could not send directly (" + e.Message + ") - opening GitHub instead", Color.FromArgb(0xF7, 0x6B, 0x15)); OpenIssuePage(text); }));
+                }
+            });
+        }
+
+        void OpenIssuePage(string text)
+        {
             var title = "Log from DriverFix v" + AppInfo.Version + " - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
             const int MaxInUrl = 5000;
             var body = text.Length <= MaxInUrl
