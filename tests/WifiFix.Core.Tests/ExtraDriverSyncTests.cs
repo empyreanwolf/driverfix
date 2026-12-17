@@ -82,7 +82,7 @@ public class ExtraDriverSyncTests
     public void Installer_zip_with_setup_exe_goes_to_audio_folder()
     {
         var root = Root(); var f = new Fetcher { Index = "Audio_Realtek_6.0.9652.1_W11x64.zip" };
-        f.Files["Audio_Realtek_6.0.9652.1_W11x64.zip"] = Zip(("setup.exe", "x"), ("data1.cab", "y"));
+        f.Files["Audio_Realtek_6.0.9652.1_W11x64.zip"] = Zip(("setup.exe", "x"), ("data1.cab", "y"), ("Win64/a.inf", "z"));
         var s = new ExtraDriverSync();
         Assert.Equal(1, s.Run(root, f, new Log()));
         Assert.True(File.Exists(Path.Combine(root, "win10", "audio", "Audio_Realtek_6.0.9652.1_W11x64", "setup.exe")));

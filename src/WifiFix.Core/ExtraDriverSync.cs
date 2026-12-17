@@ -59,11 +59,9 @@ namespace WifiFix.Core
                     var target = Path.GetFullPath(Path.Combine(dest, e.FullName));
                     if (!target.StartsWith(full, StringComparison.OrdinalIgnoreCase)) return null;   // zip-slip
                 }
-                if (!z.Entries.Any(e => e.FullName.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)))
-                {
-                    if (!z.Entries.Any(e => e.Name.Equals("setup.exe", StringComparison.OrdinalIgnoreCase))) return null;
-                    dest = installerDest;
-                }
+                var hasSetup = z.Entries.Any(e => e.Name.Equals("setup.exe", StringComparison.OrdinalIgnoreCase));
+                if (hasSetup) dest = installerDest;   // vendor installer package (it may also hold INFs, but setup.exe is how it installs)
+                else if (!z.Entries.Any(e => e.FullName.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))) return null;
                 foreach (var e in z.Entries)
                 {
                     if (e.Name.Length == 0) continue;
