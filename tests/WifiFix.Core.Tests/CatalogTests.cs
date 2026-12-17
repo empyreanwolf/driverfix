@@ -82,7 +82,7 @@ public class CatalogTests
     [Fact]
     public void MachineInfo_describes_model_and_handles_blank()
     {
-        Assert.Equal("Dell Inc. Latitude 5420 (S/N ABC123)", new MachineInfo("Dell Inc.", "Latitude 5420", "ABC123").Describe());
+        Assert.Equal("Dell Inc. Latitude 5420", new MachineInfo("Dell Inc.", "Latitude 5420", "ABC123").Describe());
         Assert.Equal("Unknown PC", new MachineInfo("", "", "").Describe());
     }
 }

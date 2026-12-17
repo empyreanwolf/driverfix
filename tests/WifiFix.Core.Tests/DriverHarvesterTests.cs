@@ -93,4 +93,14 @@ public class DriverHarvesterTests
         var r = new DriverHarvester(src, run, new Log()).Harvest(root);
         Assert.Empty(run.Calls); Assert.Equal(0, r.Saved);
     }
+
+    [Fact]
+    public void Touchpad_driver_from_an_oem_package_is_exported_too()
+    {
+        var root = Root(); var run = new ExportRunner(); var src = new FakeSource();
+        src.Drivers.Add(new InstalledDriver("ELAN Touchpad", "oem55.inf", new[] { @"ACPI\ELAN0000" }));
+        var r = new DriverHarvester(src, run, new Log()).Harvest(root);
+        Assert.Equal(1, r.Saved);
+        Assert.Contains("/export-driver oem55.inf", run.Calls[0]);
+    }
 }

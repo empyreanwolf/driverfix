@@ -27,6 +27,7 @@ namespace WifiFix.App
         readonly Button _swBtn = new Button();
         readonly Button _w11Btn = new Button();
         readonly Button _saveBtn = new Button();
+        readonly Button _copyBtn = new Button();
         readonly Label _swInfo = new Label();
         ReleaseInfo? _latest;
         bool _autoUpdate;
@@ -65,15 +66,18 @@ namespace WifiFix.App
             foreach (var b2 in new[] { _updateBtn, _swBtn }) { b2.Font = new Font("Segoe UI", 11, FontStyle.Bold); b2.Dock = DockStyle.Fill; b2.Margin = new Padding(0, 0, 8, 0); Radix.Style(b2, Radix.Slate4, Radix.Slate12, Radix.Slate5); }
             _swBtn.Margin = new Padding(0);
             _w11Btn.Text = "Force Windows 11"; _w11Btn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _w11Btn.Dock = DockStyle.Fill; _w11Btn.Margin = new Padding(0, 8, 0, 0);
-            _saveBtn.Text = "Save USB WiFi driver to stick"; _saveBtn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _saveBtn.Dock = DockStyle.Fill; _saveBtn.Margin = new Padding(0, 8, 8, 0);
+            _saveBtn.Text = "Save drivers to stick (WiFi, touchpad)"; _saveBtn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _saveBtn.Dock = DockStyle.Fill; _saveBtn.Margin = new Padding(0, 8, 8, 0);
             Radix.Style(_saveBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _saveBtn.Click += (s, e) => SaveUsbDriver();
             Radix.Style(_w11Btn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _w11Btn.Click += (s, e) => UpgradeToWindows11();
             _updateBtn.Click += (s, e) => UpdateNow(); _swBtn.Click += (s, e) => UpdateSoftware();
-            var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 124, ColumnCount = 2, RowCount = 2, Padding = new Padding(0, 8, 0, 0) };
-            bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            _copyBtn.Text = "Copy log (paste it into the chat if something fails)"; _copyBtn.Font = new Font("Segoe UI", 10, FontStyle.Regular); _copyBtn.Dock = DockStyle.Fill; _copyBtn.Margin = new Padding(0, 8, 0, 0);
+            Radix.Style(_copyBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _copyBtn.Click += (s, e) => CopyLog();
+            var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 168, ColumnCount = 2, RowCount = 3, Padding = new Padding(0, 8, 0, 0) };
+            bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 56)); bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 56)); bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             bottom.Controls.Add(_updateBtn, 0, 0); bottom.Controls.Add(_swBtn, 1, 0);
             bottom.Controls.Add(_saveBtn, 0, 1); bottom.Controls.Add(_w11Btn, 1, 1);
+            bottom.Controls.Add(_copyBtn, 0, 2); bottom.SetColumnSpan(_copyBtn, 2);
 
             // Docking: the control added LAST sits outermost, so the two buttons are added after the info lines.
             Controls.Add(_log); Controls.Add(_packInfo); Controls.Add(_swInfo); Controls.Add(bottom);
@@ -330,6 +334,15 @@ namespace WifiFix.App
             var runner = new FixRunner(scanner, new WifiVerifier(), index,
                 new PnpUtil(new ProcessRunner()), online, packRoot, log, null, _includeAudio, _includeOther, scanner);
             return runner.Run();
+        }
+
+        /// <summary>Button: copy the whole log to the clipboard so it can be pasted into the chat. The serial number is never in it.</summary>
+        void CopyLog()
+        {
+            var text = _log.Text.Trim();
+            if (text.Length == 0) { Set("Nothing to copy yet - run Detect PC first", Color.FromArgb(0xF7, 0x6B, 0x15)); return; }
+            try { Clipboard.SetText(text); Set("Log copied - paste it into the chat", Radix.Green10); }
+            catch (Exception e) { Set("Could not copy the log: " + e.Message, Color.FromArgb(0xE5, 0x48, 0x4D)); }
         }
 
         /// <summary>Button: on a PC where the USB WiFi dongle works, copy its driver into the pack and make a zip to publish on GitHub.</summary>

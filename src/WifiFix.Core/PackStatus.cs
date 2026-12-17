@@ -6,7 +6,7 @@ namespace WifiFix.Core
 {
     public static class AppInfo
     {
-        public const string Version = "1.9.23";
+        public const string Version = "1.9.24";
         public const string Repo = "empyreanwolf/driverfix";
     }
 

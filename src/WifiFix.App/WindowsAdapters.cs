@@ -64,12 +64,12 @@ namespace WifiFix.App
         public IReadOnlyList<InstalledDriver> UsbNetDrivers()
         {
             var list = new List<InstalledDriver>();
-            using var s = new ManagementObjectSearcher("SELECT DeviceName, InfName, HardWareID FROM Win32_PnPSignedDriver WHERE DeviceClass = 'NET'");
+            using var s = new ManagementObjectSearcher("SELECT DeviceName, InfName, HardWareID FROM Win32_PnPSignedDriver WHERE DeviceClass = 'NET' OR DeviceClass = 'MOUSE' OR DeviceClass = 'HIDCLASS' OR DeviceClass = 'BLUETOOTH'");
             foreach (ManagementObject o in s.Get())
             {
                 var hw = (o["HardWareID"] as string) ?? "";
                 var inf = (o["InfName"] as string) ?? "";
-                if (!hw.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) || inf.Length == 0) continue;
+                if (hw.Length == 0 || inf.Length == 0) continue;
                 list.Add(new InstalledDriver((o["DeviceName"] as string) ?? "USB network adapter", inf, new[] { hw }));
             }
             return list;

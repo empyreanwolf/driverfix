@@ -13,7 +13,7 @@ namespace WifiFix.Core
         {
             var name = string.Join(" ", new[] { Manufacturer, Model }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
             if (name.Length == 0) return "Unknown PC";
-            return string.IsNullOrWhiteSpace(Serial) ? name : name + " (S/N " + Serial.Trim() + ")";
+            return name;   // model only: the serial number is never written to logs or copied text
         }
     }
 
