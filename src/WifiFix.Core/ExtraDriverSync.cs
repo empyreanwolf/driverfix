@@ -37,6 +37,7 @@ namespace WifiFix.Core
                     if (!Extract(tmp, dest)) { log.Warn("Extra driver " + line + " has no INF; skipped."); continue; }
                     added++; log.Info("Downloaded extra driver: " + name);
                 }
+                catch (OperationCanceledException) { throw; }
                 catch (Exception e) { log.Warn("Extra driver " + line + ": " + e.Message); try { Directory.Delete(dest, true); } catch { } }
                 finally { try { File.Delete(tmp); } catch { } }
             }

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace WifiFix.Core
 {
-    public enum RunOutcome { NoWifiHardware, AlreadyWorking, Fixed, FixedRebootNeeded, NotFixed }
+    public enum RunOutcome { NoWifiHardware, AlreadyWorking, Fixed, FixedRebootNeeded, NotFixed, Stopped }
 
     public class FixRunner
     {
@@ -37,16 +37,22 @@ namespace WifiFix.Core
             if (_machine != null) _log.Info("PC: " + _machine.Describe());
             _pnp.RescanHardware();
             if (_rescanWaitMs > 0) System.Threading.Thread.Sleep(_rescanWaitMs);
+            RunCancel.Check();
             if (_inventory != null)
             {
                 try { foreach (var l in HardwareReport.Build(_inventory.ScanAll())) _log.Info(l); }
                 catch (Exception e) { _log.Warn("Hardware check failed: " + e.Message); }
             }
             var devices = _scanner.Scan();
-            var wifi = devices.Where(d => DeviceFilter.IsMissingWifi(d, _index)).ToList();
+            // Step 1: does this PC already have working WiFi? If so, do no WiFi work at all (no dongle install either).
+            var pcWifiWorks = _verifier.AnyWifiAdapterPresent();
+            if (pcWifiWorks) _log.Info("WiFi already working on this PC - skipping WiFi steps.");
+            var wifi = pcWifiWorks ? new System.Collections.Generic.List<DeviceInfo>()
+                                   : devices.Where(d => DeviceFilter.IsMissingWifi(d, _index)).ToList();
             // A plugged-in USB WiFi adapter with no driver: install it from the pack so the PC can get online. It is never the PC's own failure.
-            foreach (var usb in devices.Where(DeviceFilter.IsMissingUsbWifi).ToList())
+            foreach (var usb in pcWifiWorks ? new System.Collections.Generic.List<DeviceInfo>() : devices.Where(DeviceFilter.IsMissingUsbWifi).ToList())
             {
+                RunCancel.Check();
                 _log.Info("USB WiFi adapter has no driver: " + usb.Name + " " + (usb.HardwareIds.FirstOrDefault() ?? ""));
                 if (TryPack(usb) == InstallResult.Failed) _log.Warn("This USB WiFi adapter's driver is not in the pack. Click Update drivers while online (LAN cable or phone tether). If it still is not found, plug the adapter into a PC where it works and click Save USB WiFi driver to stick.");
             }
@@ -63,6 +69,7 @@ namespace WifiFix.Core
             var reboot = false;
             foreach (var dev in wifi.Concat(audio).Concat(other))
             {
+                RunCancel.Check();
                 _log.Info((wifi.Contains(dev) ? "Missing WiFi driver: " : audio.Contains(dev) ? "Missing audio driver: " : "Missing driver (other device): ") + dev.Name + " " + (dev.HardwareIds.FirstOrDefault() ?? ""));
                 var r = TryPack(dev);
                 if (r == InstallResult.Failed) r = TryOnline(dev);
@@ -109,6 +116,7 @@ namespace WifiFix.Core
                 if (result != InstallResult.Failed) SaveBack(dev, folder);
                 return result;
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception e) { _log.Warn("Online install error: " + e.Message); return InstallResult.Failed; }
             finally { try { Directory.Delete(work, true); } catch { } }
         }

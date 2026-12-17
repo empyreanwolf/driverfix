@@ -87,7 +87,8 @@ public class FixRunnerTests
     [Fact]
     public void Usb_wifi_dongle_without_driver_gets_pack_driver_so_it_can_reach_the_internet()
     {
-        var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.Idx.Add("ztop/zt9101d_drv.inf", new[] { Dongle }); r.V.Present = true;
+        // The PC's own WiFi is down here, so the dongle is the way online.
+        var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.Idx.Add("ztop/zt9101d_drv.inf", new[] { Dongle }); r.V.Present = false;
         r.Make().Run();
         Assert.Single(r.R.Args);
         Assert.Contains("ztop", r.R.Args[0]);
@@ -290,5 +291,37 @@ public class FixRunnerTests
         var r2 = new Rig(); r2.Sc.Devices.Add(Pad()); // no pack, no internet
         var run2 = new FixRunner(r2.Sc, r2.V, r2.Idx, new PnpUtil(r2.R), r2.On, r2.Root, r2.Log, null, includeOther: true) { _rescanWaitMs = 0 };
         Assert.Equal(RunOutcome.NotFixed, run2.Run());
+    }
+
+    [Fact]
+    public void Pc_wifi_already_working_skips_the_usb_dongle_install()
+    {
+        var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.Idx.Add("ztop/zt9101d_drv.inf", new[] { Dongle }); r.V.Present = true;
+        Assert.Equal(RunOutcome.AlreadyWorking, r.Make().Run());
+        Assert.Empty(r.R.Args);
+    }
+
+    [Fact]
+    public void Pc_wifi_already_working_still_checks_mouse_bluetooth_and_audio()
+    {
+        var r = new Rig(); r.V.Present = true;
+        r.Sc.Devices.Add(Bt()); r.Idx.Add("bt/bt.inf", new[] { @"USB\VID_8087&PID_0029" });
+        var run = new FixRunner(r.Sc, r.V, r.Idx, new PnpUtil(r.R), r.On, r.Root, r.Log, null, false, true) { _rescanWaitMs = 0 };
+        run.Run();
+        Assert.Single(r.R.Args);
+        Assert.Contains("bt", r.R.Args[0]);
+    }
+
+    [Fact]
+    public void Stop_pressed_before_the_run_stops_it_before_installing_anything()
+    {
+        var r = new Rig(); r.Sc.Devices.Add(UsbDongle()); r.Idx.Add("ztop/zt9101d_drv.inf", new[] { Dongle });
+        try
+        {
+            RunCancel.Request();
+            Assert.Throws<OperationCanceledException>(() => r.Make().Run());
+            Assert.Empty(r.R.Args);
+        }
+        finally { RunCancel.Reset(); }
     }
 }

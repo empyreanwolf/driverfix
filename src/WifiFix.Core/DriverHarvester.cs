@@ -31,7 +31,12 @@ namespace WifiFix.Core
                 var name = KnownChips.SafeName(d.DeviceName) + "_" + Path.GetFileNameWithoutExtension(d.InfName);
                 var dest = Path.Combine(packRoot, "win10", "harvested", name);
                 if (Directory.Exists(dest) && Directory.GetFiles(dest, "*.inf", SearchOption.AllDirectories).Length > 0)
-                { skipped++; _log.Info("Already saved: " + d.DeviceName); continue; }
+                {
+                    // Already on the stick: still make sure the zip to publish exists.
+                    var existingZip = Path.Combine(packRoot, "to-publish", name + ".zip");
+                    if (!File.Exists(existingZip)) { Directory.CreateDirectory(Path.GetDirectoryName(existingZip)!); ZipFile.CreateFromDirectory(dest, existingZip); zips.Add(existingZip); }
+                    skipped++; _log.Info("Already saved: " + d.DeviceName + (zips.Count > 0 ? " (zip ready in to-publish)" : "")); continue;
+                }
                 var tmp = Path.Combine(Path.GetTempPath(), "dfx_" + Guid.NewGuid().ToString("N"));
                 try
                 {
@@ -48,6 +53,7 @@ namespace WifiFix.Core
                     zips.Add(zip); saved++;
                     _log.Info("Saved driver: " + d.DeviceName + " -> " + dest);
                 }
+                catch (OperationCanceledException) { throw; }
                 catch (Exception e) { failed++; _log.Warn("Could not save " + d.DeviceName + ": " + e.Message); }
                 finally { try { Directory.Delete(tmp, true); } catch { } }
             }

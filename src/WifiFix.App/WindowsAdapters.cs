@@ -20,11 +20,18 @@ namespace WifiFix.App
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
             };
+            RunCancel.Check();
             using var p = Process.Start(psi)!;
-            var err = p.StandardError.ReadToEndAsync(); // read both pipes concurrently: no deadlock on big output
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            return new ProcessResult(p.ExitCode, output + err.Result);
+            RunCancel.SetCurrent(p);
+            try
+            {
+                var err = p.StandardError.ReadToEndAsync(); // read both pipes concurrently: no deadlock on big output
+                var output = p.StandardOutput.ReadToEnd();
+                p.WaitForExit();
+                RunCancel.Check();
+                return new ProcessResult(p.ExitCode, output + err.Result);
+            }
+            finally { RunCancel.SetCurrent(null); }
         }
     }
 
@@ -156,6 +163,7 @@ namespace WifiFix.App
     {
         protected override WebRequest GetWebRequest(Uri address)
         {
+            RunCancel.Check();   // every download and catalog query goes through here: Stop takes effect before the next one
             var r = base.GetWebRequest(address);
             r.Timeout = 60000;
             return r;

@@ -30,6 +30,8 @@ namespace WifiFix.App
         readonly Label _swInfo = new Label();
         ReleaseInfo? _latest;
         bool _autoUpdate;
+        bool _busy;
+        static readonly Color StopRed = Color.FromArgb(0xE5, 0x48, 0x4D), StopRedHover = Color.FromArgb(0xD0, 0x3E, 0x44);
 
         public MainForm(bool auto, bool dry = false, bool audio = false, bool autoUpdate = true, bool other = false)
         {
@@ -48,7 +50,7 @@ namespace WifiFix.App
             _dry.Text = "Test only (scan and report, install nothing)"; _dry.Checked = dry;
 
             _go.Text = "Detect PC and install drivers"; _go.Font = new Font("Segoe UI", 20, FontStyle.Bold);
-            _go.Dock = DockStyle.Top; _go.Height = 84; _go.Click += (s, e) => Start();
+            _go.Dock = DockStyle.Top; _go.Height = 84; _go.Click += (s, e) => { if (_busy) RunCancel.Request(); else Start(); };
             Radix.Style(_go, Radix.Green9, Color.White, Radix.Green10);
 
             _banner.Dock = DockStyle.Top; _banner.Height = 48; _banner.TextAlign = ContentAlignment.MiddleCenter;
@@ -96,11 +98,13 @@ namespace WifiFix.App
             {
                 RunOutcome outcome;
                 try { outcome = Execute(); }
+                catch (OperationCanceledException) { outcome = RunOutcome.Stopped; }
                 catch (Exception e) { AddLine("ERROR: " + e.Message); outcome = RunOutcome.NotFixed; }
                 BeginInvoke(new Action(() => Finish(outcome)));   // show the result first; pack update continues below
-                if (_autoUpdate && !_dryRun && !_forceInstall)
+                if (_autoUpdate && !_dryRun && !_forceInstall && !RunCancel.Requested)
                 {
                     try { AutoUpdatePack(false); }
+                    catch (OperationCanceledException) { AddLine("Stopped."); }
                     catch (Exception e) { AddLine("Pack update error: " + e.Message); }
                 }
                 BeginInvoke(new Action(() => SetBusy(false)));
@@ -235,7 +239,18 @@ namespace WifiFix.App
 
         static string PackRoot => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers");
 
-        void SetBusy(bool busy) { _go.Enabled = !busy; _updateBtn.Enabled = !busy; _swBtn.Enabled = !busy; _w11Btn.Enabled = !busy; _saveBtn.Enabled = !busy; }
+        /// <summary>While something runs, the big green button becomes a red Stop button that cancels it.</summary>
+        void SetBusy(bool busy)
+        {
+            if (busy) RunCancel.Reset();
+            _busy = busy;
+            _go.Enabled = true;
+            _go.Text = busy ? "Stop" : "Detect PC and install drivers";
+            _go.BackColor = busy ? StopRed : Radix.Green9;
+            _go.FlatAppearance.MouseOverBackColor = busy ? StopRedHover : Radix.Green10;
+            _go.FlatAppearance.MouseDownBackColor = busy ? StopRedHover : Radix.Green10;
+            _updateBtn.Enabled = !busy; _swBtn.Enabled = !busy; _w11Btn.Enabled = !busy; _saveBtn.Enabled = !busy;
+        }
 
         /// <summary>Button: refresh the offline pack now, with clear feedback in the banner.</summary>
         void UpdateNow()
@@ -244,6 +259,7 @@ namespace WifiFix.App
             Task.Run(() =>
             {
                 try { AutoUpdatePack(); }
+                catch (OperationCanceledException) { AddLine("Stopped."); BeginInvoke(new Action(() => Set("Stopped", Color.FromArgb(0xF7, 0x6B, 0x15)))); }
                 catch (Exception e) { AddLine("Pack update error: " + e.Message); BeginInvoke(new Action(() => Set("Pack update failed - see log", Color.FromArgb(0xE5, 0x48, 0x4D)))); }
                 BeginInvoke(new Action(() => SetBusy(false)));
             });
@@ -337,6 +353,7 @@ namespace WifiFix.App
                         else Set("No USB WiFi dongle with its own driver found. Plug it in (working) and try again", Color.FromArgb(0xF7, 0x6B, 0x15));
                     }));
                 }
+                catch (OperationCanceledException) { AddLine("Stopped."); BeginInvoke(new Action(() => Set("Stopped", Color.FromArgb(0xF7, 0x6B, 0x15)))); }
                 catch (Exception e) { AddLine("Save driver error: " + e.Message); BeginInvoke(new Action(() => Set("Save driver failed - see log", Color.FromArgb(0xE5, 0x48, 0x4D)))); }
                 BeginInvoke(new Action(() => SetBusy(false)));
             });
@@ -409,6 +426,7 @@ namespace WifiFix.App
                 case RunOutcome.FixedRebootNeeded: Set("Driver installed - restart the PC", Color.FromArgb(0xF7, 0x6B, 0x15)); break;
                 case RunOutcome.AlreadyWorking: Set("WiFi already working - nothing to do", Radix.Green10); break;
                 case RunOutcome.NoWifiHardware: Set("No WiFi hardware found", Color.FromArgb(0xF7, 0x6B, 0x15)); break;
+                case RunOutcome.Stopped: Set("Stopped by you - click Detect PC to start again", Color.FromArgb(0xF7, 0x6B, 0x15)); break;
                 default: Set("Not fixed - get internet (LAN cable, tether or USB WiFi) and run again (see log)", Color.FromArgb(0xE5, 0x48, 0x4D)); break;
             }
         }
@@ -464,9 +482,9 @@ namespace WifiFix.App
             AppDomain.CurrentDomain.UnhandledException += (s, e) => report(e.ExceptionObject as Exception ?? new Exception("unknown"));
             var dry = Array.IndexOf(args, "/dryrun") >= 0;
             MainForm.ForceInstallFlag = Array.IndexOf(args, "/forceinstall") >= 0;
-            var audio = Array.IndexOf(args, "/audio") >= 0;
+            var audio = Array.IndexOf(args, "/noaudio") < 0;     // audio and mouse/touchpad/Bluetooth are checked by default
             var autoUpdate = Array.IndexOf(args, "/noupdate") < 0;
-            var other = Array.IndexOf(args, "/other") >= 0;
+            var other = Array.IndexOf(args, "/noother") < 0;
             Application.Run(new MainForm(dry || MainForm.ForceInstallFlag || Array.IndexOf(args, "/auto") >= 0, dry, audio, autoUpdate, other));
         }
     }

@@ -95,6 +95,7 @@ namespace WifiFix.Core
                         result = "downloaded"; status = "downloaded: " + best.Title + " via " + id;
                         break;
                     }
+                    catch (OperationCanceledException) { throw; }
                     catch (Exception e)
                     {
                         result = "error"; status = "ERROR " + e.Message;
@@ -145,6 +146,7 @@ namespace WifiFix.Core
                         .Take(MaxFamiliesPerQuery).ToList();
                     foreach (var row in best)
                     {
+                        RunCancel.Check();
                         if (state.Contains(row.UpdateId)) { upToDate++; continue; }
                         var folder = Path.Combine(driversRoot, "win10", q.Category.ToLowerInvariant(), KnownChips.SafeName(row.Title) + "_" + row.UpdateId.Substring(0, 8));
                         try
@@ -153,6 +155,7 @@ namespace WifiFix.Core
                             state.Add(row.UpdateId); File.WriteAllLines(statePath, state);
                             downloaded++; _log.Info("Downloaded: " + row.Title); report.Append("downloaded: " + row.Title + "\r\n");
                         }
+                        catch (OperationCanceledException) { throw; }
                         catch (Exception e) { errors++; _log.Warn(row.Title + ": " + e.Message); report.Append("ERROR " + row.Title + ": " + e.Message + "\r\n"); }
                     }
                 }

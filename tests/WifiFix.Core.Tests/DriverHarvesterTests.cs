@@ -64,6 +64,19 @@ public class DriverHarvesterTests
     }
 
     [Fact]
+    public void Already_saved_driver_still_gets_its_zip()
+    {
+        var root = Root(); var src = new FakeSource(); src.Drivers.Add(Zt());
+        var h = new DriverHarvester(src, new ExportRunner(), new Log());
+        h.Harvest(root);
+        Directory.Delete(Path.Combine(root, "to-publish"), true);
+        var r = h.Harvest(root);
+        Assert.Equal(1, r.Skipped);
+        Assert.Single(r.Zips);
+        Assert.True(File.Exists(r.Zips[0]));
+    }
+
+    [Fact]
     public void Failed_export_is_counted_and_leaves_nothing_behind()
     {
         var root = Root(); var src = new FakeSource(); src.Drivers.Add(Zt());
