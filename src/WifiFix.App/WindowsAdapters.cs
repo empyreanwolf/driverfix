@@ -64,12 +64,19 @@ namespace WifiFix.App
         public IReadOnlyList<InstalledDriver> UsbNetDrivers()
         {
             var list = new List<InstalledDriver>();
-            using var s = new ManagementObjectSearcher("SELECT DeviceName, InfName, HardWareID FROM Win32_PnPSignedDriver WHERE DeviceClass = 'NET' OR DeviceClass = 'MOUSE' OR DeviceClass = 'HIDCLASS' OR DeviceClass = 'BLUETOOTH'");
+            using var s = new ManagementObjectSearcher("SELECT DeviceName, InfName, HardWareID, DeviceClass, Manufacturer FROM Win32_PnPSignedDriver WHERE DeviceClass = 'NET' OR DeviceClass = 'MOUSE' OR DeviceClass = 'HIDCLASS' OR DeviceClass = 'BLUETOOTH' OR DeviceClass = 'MEDIA' OR DeviceClass = 'EXTENSION' OR DeviceClass = 'SOFTWARECOMPONENT'");
             foreach (ManagementObject o in s.Get())
             {
                 var hw = (o["HardWareID"] as string) ?? "";
                 var inf = (o["InfName"] as string) ?? "";
                 if (hw.Length == 0 || inf.Length == 0) continue;
+                // Audio is made of several packages (codec, extension, effects). Keep the extension/component ones only when they are audio.
+                var cls = ((o["DeviceClass"] as string) ?? "").ToUpperInvariant();
+                if (cls == "EXTENSION" || cls == "SOFTWARECOMPONENT")
+                {
+                    var tag = ((o["DeviceName"] as string) ?? "") + " " + ((o["Manufacturer"] as string) ?? "");
+                    if (!(tag.IndexOf("realtek", StringComparison.OrdinalIgnoreCase) >= 0 || tag.IndexOf("audio", StringComparison.OrdinalIgnoreCase) >= 0 || tag.IndexOf("sound", StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                }
                 list.Add(new InstalledDriver((o["DeviceName"] as string) ?? "USB network adapter", inf, new[] { hw }));
             }
             return list;

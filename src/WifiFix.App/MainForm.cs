@@ -50,6 +50,8 @@ namespace WifiFix.App
             _update.Text = "Also update the driver pack automatically after fixing (when online)"; _update.Checked = autoUpdate;
             _audio.Text = "Also fix audio drivers (optional)"; _audio.Checked = audio;
             _dry.Text = "Test only (scan and report, install nothing)"; _dry.Checked = dry;
+            // Remember the three choices for next time (test-only is never remembered).
+            foreach (var c in new[] { _other, _audio, _update }) c.CheckedChanged += (s, e) => RememberChoices();
 
             _go.Text = "Detect PC and install drivers"; _go.Font = new Font("Segoe UI", 20, FontStyle.Bold);
             _go.Dock = DockStyle.Top; _go.Height = 84; _go.Click += (s, e) => { if (_busy) RunCancel.Request(); else Start(); };
@@ -67,7 +69,7 @@ namespace WifiFix.App
             foreach (var b2 in new[] { _updateBtn, _swBtn }) { b2.Font = new Font("Segoe UI", 11, FontStyle.Bold); b2.Dock = DockStyle.Fill; b2.Margin = new Padding(0, 0, 8, 0); Radix.Style(b2, Radix.Slate4, Radix.Slate12, Radix.Slate5); }
             _swBtn.Margin = new Padding(0);
             _w11Btn.Text = "Force Windows 11"; _w11Btn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _w11Btn.Dock = DockStyle.Fill; _w11Btn.Margin = new Padding(0, 8, 0, 0);
-            _saveBtn.Text = "Save drivers to stick (WiFi, touchpad)"; _saveBtn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _saveBtn.Dock = DockStyle.Fill; _saveBtn.Margin = new Padding(0, 8, 8, 0);
+            _saveBtn.Text = "Save drivers (WiFi, touchpad, audio)"; _saveBtn.Font = new Font("Segoe UI", 11, FontStyle.Bold); _saveBtn.Dock = DockStyle.Fill; _saveBtn.Margin = new Padding(0, 8, 8, 0);
             Radix.Style(_saveBtn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _saveBtn.Click += (s, e) => SaveUsbDriver();
             Radix.Style(_w11Btn, Radix.Slate4, Radix.Slate12, Radix.Slate5); _w11Btn.Click += (s, e) => UpgradeToWindows11();
             _updateBtn.Click += (s, e) => UpdateNow(); _swBtn.Click += (s, e) => UpdateSoftware();
@@ -387,9 +389,18 @@ namespace WifiFix.App
         }
 
         /// <summary>Button: on a PC where the USB WiFi dongle works, copy its driver into the pack and make a zip to publish on GitHub.</summary>
+        internal static string SettingsPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.ini");
+
+        void RememberChoices()
+        {
+            var st = AppSettings.Load(SettingsPath);
+            st.SetBool("audio", _audio.Checked); st.SetBool("other", _other.Checked); st.SetBool("autoupdate", _update.Checked);
+            st.Save(SettingsPath);
+        }
+
         void SaveUsbDriver()
         {
-            SetBusy(true); Set("Saving the USB WiFi driver...", Color.Black);
+            SetBusy(true); Set("Saving drivers that work on this PC...", Color.Black);
             Task.Run(() =>
             {
                 try
@@ -401,10 +412,14 @@ namespace WifiFix.App
                     BeginInvoke(new Action(() =>
                     {
                         _packInfo.Text = PackStatus.Read(packRoot).Describe();
-                        if (r.Saved > 0) Set("Saved " + r.Saved + " driver(s). Send drivers\\to-publish\\*.zip to Claude to publish for every stick", Radix.Green10);
+                        if (r.Saved > 0)
+                        {
+                            Set("Saved " + r.Saved + " driver(s). Send the zips in to-publish to Claude so every stick gets them", Radix.Green10);
+                            try { System.Diagnostics.Process.Start("explorer.exe", Path.Combine(packRoot, "to-publish")); } catch { }
+                        }
                         else if (r.Skipped > 0) Set("Already saved on this stick", Radix.Green10);
                         else if (r.Failed > 0) Set("Could not save the driver - see log", Color.FromArgb(0xE5, 0x48, 0x4D));
-                        else Set("No USB WiFi dongle with its own driver found. Plug it in (working) and try again", Color.FromArgb(0xF7, 0x6B, 0x15));
+                        else Set("No third-party WiFi, touchpad, Bluetooth or audio driver found on this PC", Color.FromArgb(0xF7, 0x6B, 0x15));
                     }));
                 }
                 catch (OperationCanceledException) { AddLine("Stopped."); BeginInvoke(new Action(() => Set("Stopped", Color.FromArgb(0xF7, 0x6B, 0x15)))); }
@@ -536,9 +551,11 @@ namespace WifiFix.App
             AppDomain.CurrentDomain.UnhandledException += (s, e) => report(e.ExceptionObject as Exception ?? new Exception("unknown"));
             var dry = Array.IndexOf(args, "/dryrun") >= 0;
             MainForm.ForceInstallFlag = Array.IndexOf(args, "/forceinstall") >= 0;
-            var audio = Array.IndexOf(args, "/noaudio") < 0;     // audio and mouse/touchpad/Bluetooth are checked by default
-            var autoUpdate = Array.IndexOf(args, "/noupdate") < 0;
-            var other = Array.IndexOf(args, "/noother") < 0;
+            // Checkbox choices: a command-line flag wins, else what the technician chose last time, else on.
+            var saved = AppSettings.Load(MainForm.SettingsPath);
+            var audio = Array.IndexOf(args, "/noaudio") >= 0 ? false : saved.GetBool("audio") ?? true;
+            var autoUpdate = Array.IndexOf(args, "/noupdate") >= 0 ? false : saved.GetBool("autoupdate") ?? true;
+            var other = Array.IndexOf(args, "/noother") >= 0 ? false : saved.GetBool("other") ?? true;
             Application.Run(new MainForm(dry || MainForm.ForceInstallFlag || Array.IndexOf(args, "/auto") >= 0, dry, audio, autoUpdate, other));
         }
     }

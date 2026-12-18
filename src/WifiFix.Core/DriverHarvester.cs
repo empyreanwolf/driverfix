@@ -26,7 +26,7 @@ namespace WifiFix.Core
         public HarvestResult Harvest(string packRoot)
         {
             int saved = 0, skipped = 0, failed = 0; var zips = new List<string>();
-            foreach (var d in _src.UsbNetDrivers().Where(x => x.InfName.StartsWith("oem", StringComparison.OrdinalIgnoreCase)))
+            foreach (var d in _src.UsbNetDrivers().Where(x => x.InfName.StartsWith("oem", StringComparison.OrdinalIgnoreCase)).GroupBy(x => x.InfName, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))   // one package once, even if several devices use it
             {
                 var name = KnownChips.SafeName(d.DeviceName) + "_" + Path.GetFileNameWithoutExtension(d.InfName);
                 var dest = Path.Combine(packRoot, "win10", "harvested", name);
