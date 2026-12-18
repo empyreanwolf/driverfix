@@ -409,13 +409,25 @@ namespace WifiFix.App
                     var log = new UiLog(AddLine, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
                     var r = new DriverHarvester(new WmiInstalledDriverSource(), new ProcessRunner(), log).Harvest(packRoot);
                     try { PackIndex.Build(packRoot).Save(Path.Combine(packRoot, "index.json")); } catch { }
+                    // Upload every zip not sent yet. It goes to a review branch on GitHub; nothing reaches the sticks until it is checked.
+                    int up = 0, upFailed = 0;
+                    var pubDir = Path.Combine(packRoot, "to-publish");
+                    if (Directory.Exists(pubDir))
+                        foreach (var zip in Directory.GetFiles(pubDir, "*.zip"))
+                        {
+                            if (File.Exists(zip + ".uploaded")) continue;
+                            try { AddLine("Uploading " + Path.GetFileName(zip) + "..."); DriverUploadClient.Send(zip); File.WriteAllText(zip + ".uploaded", DateTime.Now.ToString("s")); up++; }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception e) { upFailed++; AddLine("WARNING: could not upload " + Path.GetFileName(zip) + ": " + e.Message); }
+                        }
                     BeginInvoke(new Action(() =>
                     {
                         _packInfo.Text = PackStatus.Read(packRoot).Describe();
-                        if (r.Saved > 0)
+                        if (up > 0 && upFailed == 0) { Set("Uploaded " + up + " driver(s) to GitHub. They will be checked and added for every stick", Radix.Green10); return; }
+                        if (upFailed > 0)
                         {
-                            Set("Saved " + r.Saved + " driver(s). Send the zips in to-publish to Claude so every stick gets them", Radix.Green10);
-                            try { System.Diagnostics.Process.Start("explorer.exe", Path.Combine(packRoot, "to-publish")); } catch { }
+                            Set("Saved, but upload failed - send the zips in to-publish to Claude", Color.FromArgb(0xF7, 0x6B, 0x15));
+                            try { System.Diagnostics.Process.Start("explorer.exe", pubDir); } catch { }
                         }
                         else if (r.Skipped > 0) Set("Already saved on this stick", Radix.Green10);
                         else if (r.Failed > 0) Set("Could not save the driver - see log", Color.FromArgb(0xE5, 0x48, 0x4D));

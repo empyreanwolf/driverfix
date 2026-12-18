@@ -100,6 +100,25 @@ namespace WifiFix.App
         }
     }
 
+    /// <summary>Sends a saved driver zip to the upload relay in chunks. It lands on a review branch, never on what sticks install.</summary>
+    static class DriverUploadClient
+    {
+        public const string Url = "https://driverfix.vercel.app/api/upload";
+        public static void Send(string zipPath)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            var bodies = ChunkedUpload.Bodies(AppInfo.Version, Path.GetFileName(zipPath), File.ReadAllBytes(zipPath));
+            foreach (var body in bodies)
+            {
+                RunCancel.Check();
+                using var wc = new WebClient();
+                wc.Headers[HttpRequestHeader.ContentType] = "application/json; charset=utf-8";
+                wc.Headers[HttpRequestHeader.UserAgent] = "DriverFix/" + AppInfo.Version;
+                wc.UploadString(Url, "POST", body);
+            }
+        }
+    }
+
     class WebFetcher : ITextFetcher
     {
         static WebClient Client() { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; var wc = new WebClient(); wc.Headers[HttpRequestHeader.UserAgent] = "DriverFix/" + AppInfo.Version; return wc; }
